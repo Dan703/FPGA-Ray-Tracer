@@ -3,7 +3,7 @@ A fully pipelined FPGA ray tracer implemented in SystemVerilog, featuring a 137-
 
 ## Demo Video
 
-[Watch here: ](YOUR_YOUTUBE_URL)
+[FPGA Ray Tracer Demo: ]((https://youtu.be/q5RRcpMFkrY))
 
 
 ![](rendered_output/images/showcase_img7.jpg)
