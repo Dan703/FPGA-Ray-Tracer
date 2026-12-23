@@ -7,10 +7,10 @@ module rt_reflect (
     input  logic signed [31:0] CX0, CZ0,
     input  logic signed [31:0] LX, LY, LZ,
     input  logic        [1:0]  x_lo, y_lo,   // same pixel as u, v
+    input  logic        [4:0]  ball_r, ball_g, ball_b,
     output logic signed [31:0] nx, ny, nz,
     output logic [11:0] color
 );
-    // TODO: two multiplies, then register nx, ny, nz
 
     // stage 1
     logic signed [42:0] px, py;
@@ -87,6 +87,9 @@ module rt_reflect (
     //background fade
     logic [4:0] fog_m, fog_md;
 
+    //different colors
+    logic [7:0] p_r, p_g, p_b;
+
     // assigns (mults)
     assign px = ($signed(t[24:0])) * u;
     assign py = ($signed(t[24:0])) * v;
@@ -156,6 +159,10 @@ module rt_reflect (
                   (32'(mm >>> 10) >= cc_b + (cc_b <<< 1));
     assign fog_m = (s[31:16] > 16'd40) ? 5'd16 :
                (s[31:16] > 16'd24) ? 5'(s[31:16] - 16'd24) : 5'd0;
+
+    assign p_r = red_col_d[11:8] * ball_r;
+    assign p_g = red_col_d[11:8] * ball_g;
+    assign p_b = red_col_d[11:8] * ball_b;
 
 
 
@@ -268,7 +275,7 @@ module rt_reflect (
 
         //output
         if (red_w)
-            color <= red_col_d;
+            color <= {p_r[7:4], p_g[7:4], p_b[7:4]};
         else if (glint_w)
             color <= 12'hFFF;
         else if (sky_r)

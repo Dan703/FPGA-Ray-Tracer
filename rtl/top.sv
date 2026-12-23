@@ -2,6 +2,7 @@
 module top (
     input  logic       clk,        // 100 MHz board clock
     input  logic       btnC,       // reset
+    input  logic [5:0]  sw,
     input  logic       PS2Clk,
     input  logic       PS2Data,
     input  logic       RsRx,
@@ -22,6 +23,11 @@ module top (
     logic               hit0, hit1;
     logic signed [31:0] t0, t1;
     logic signed [31:0] v_row, v_sq, v_cy;
+    logic [4:0] tr, tg, tb;                  // metal tint, 16 = full
+    logic [4:0] ball_r, ball_g, ball_b;      // matte ball color
+    logic [7:0] m_r, m_g, m_b;
+    logic [7:0] r_mul, g_mul, b_mul;
+
 
     localparam int LAT = 137;       // rt_pixel + rt_reflect latency
     logic [LAT-1:0] hs_d, vs_d, act_d;
@@ -167,24 +173,52 @@ module top (
     logic        red_wins, metal, metal_d;
     logic signed [31:0] unused_nx, unused_ny, unused_nz;
 
+    always_comb begin
+        case (sw[2:0])                       // {tr, tg, tb}
+            3'd0: {tr, tg, tb} = {5'd13, 5'd13, 5'd14};   // silver
+            3'd1: {tr, tg, tb} = {5'd16, 5'd13, 5'd6};    // gold
+            3'd2: {tr, tg, tb} = {5'd15, 5'd10, 5'd8};    // copper
+            3'd3: {tr, tg, tb} = {5'd8,  5'd11, 5'd16};   // blue
+            3'd4: {tr, tg, tb} = {5'd8,  5'd15, 5'd10};   // emerald
+            3'd5: {tr, tg, tb} = {5'd16, 5'd10, 5'd12};   // rose
+            3'd6: {tr, tg, tb} = {5'd12, 5'd9,  5'd16};   // violet
+            default: {tr, tg, tb} = {5'd9, 5'd9, 5'd10};  // gunmetal
+        endcase
+        case (sw[5:3])
+            3'd0: {ball_r, ball_g, ball_b} = {5'd16, 5'd3,  5'd3};   // red
+            3'd1: {ball_r, ball_g, ball_b} = {5'd16, 5'd9,  5'd0};   // orange
+            3'd2: {ball_r, ball_g, ball_b} = {5'd16, 5'd15, 5'd2};   // yellow
+            3'd3: {ball_r, ball_g, ball_b} = {5'd3,  5'd15, 5'd4};   // green
+            3'd4: {ball_r, ball_g, ball_b} = {5'd2,  5'd14, 5'd15};  // cyan
+            3'd5: {ball_r, ball_g, ball_b} = {5'd3,  5'd5,  5'd16};  // blue
+            3'd6: {ball_r, ball_g, ball_b} = {5'd14, 5'd3,  5'd15};  // purple
+            default: {ball_r, ball_g, ball_b} = {5'd15, 5'd15, 5'd15}; // white
+        endcase
+    end
+    
+    assign m_r = color0[11:8] * ball_r;
+    assign m_g = color0[11:8] * ball_g;
+    assign m_b = color0[11:8] * ball_b;
+    
     rt_reflect refl1 (
         .clk(clk_pix), .t(t1), .u(u_hit[17:0]), .v(v_hit[17:0]),
         .CX(CX1), .CZ(CZ1), .CX0(CX), .CZ0(CZ), .LX(LX), .LY(LY), .LZ(LZ), .COS(COS), .SIN(SIN), .EX(EX), .EZ(EZ),
-        .x_lo(x_d[1:0]), .y_lo(y_d[1:0]),
+        .x_lo(x_d[1:0]), .y_lo(y_d[1:0]), .ball_r(ball_r), .ball_g(ball_g), .ball_b(ball_b),
         .nx(unused_nx), .ny(unused_ny), .nz(unused_nz), .color(refl)
     );
 
     assign red_wins = hit0 && (!hit1 || t0 <= t1);
     assign metal    = hit1 && !red_wins;
-    assign other    = red_wins ? color0 : (color0 < color1 ? color0 : color1);
+    assign other = red_wins ? {m_r[7:4], m_g[7:4], m_b[7:4]} : (color0 < color1 ? color0 : color1);
 
     delay_line #(.W(13), .N(55)) d_mix (.clk(clk_pix), .d({metal, other}), .q({metal_d, other_d}));
 
-// bluish tint: red 8/16, green 11/16, blue 16/16
-logic [7:0] g_mul;
-assign g_mul  = refl[7:4] * 8'd11;
-assign mirror = {1'b0, refl[11:9], g_mul[7:4], refl[3:0]};
-assign pixel  = metal_d ? mirror : other_d;
+    // metal tint selected by sw[2:0]
+    assign r_mul  = refl[11:8] * tr;
+    assign g_mul  = refl[7:4]  * tg;
+    assign b_mul  = refl[3:0]  * tb;
+    assign mirror = {r_mul[7:4], g_mul[7:4], b_mul[7:4]};
+    assign pixel  = metal_d ? mirror : other_d;
 
     always_ff @(posedge clk_pix) begin
         if (pix_ce) begin
